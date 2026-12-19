@@ -36,7 +36,7 @@
   </header>
 
   <section class="content active" id="view-dashboard">
-    <div class="disclaimer">Readings are simulated, user-entered, or counted from an optional local camera. No video is recorded or sent to a server. This app does not control real AC units.</div>
+    <div class="disclaimer">Temporary demo data loads automatically. Changes reset on reload. Readings are simulated, user-entered, or counted from an optional local camera. Camera video is not saved or sent to a server.</div>
     <div class="grid grid-4" id="dashStats"></div>
     <div class="grid grid-2 section-gap">
       <div class="card"><h3>Room Status Overview</h3><div class="chart-box"><canvas id="chartStatus"></canvas></div></div>
@@ -102,7 +102,7 @@
     <div class="sec-title">Intelligent Energy Wastage Detection</div><div class="sec-sub">Rule-based engine: AC ON + room unoccupied beyond the vacancy threshold = wastage alert with recommendation.</div>
     <div class="grid grid-2">
       <div class="card"><h3>Active Alerts <span class="tag tag-warn" id="wasteCount">0</span></h3><div class="alert-list" id="wasteAlerts"></div></div>
-      <div class="card"><h3>Detection Rules</h3><div class="alert"><b>1.</b> If AC is not installed → display "No AC installed"; AC monitoring disabled.<br><b>2.</b> Else, if room is unoccupied and AC is ON → start vacancy timer.<br><b>3.</b> If vacancy exceeds threshold while AC is ON → wastage alert + recommendation to switch OFF.<br><b>4.</b> If room becomes occupied or AC is OFF → alert clears, normal monitoring resumes.</div><div class="hint">Vacancy timers use the simulated clock shown in the Settings panel and are tracked in LocalStorage.</div></div>
+      <div class="card"><h3>Detection Rules</h3><div class="alert"><b>1.</b> If AC is not installed → display "No AC installed"; AC monitoring disabled.<br><b>2.</b> Else, if room is unoccupied and AC is ON → start vacancy timer.<br><b>3.</b> If vacancy exceeds threshold while AC is ON → wastage alert + recommendation to switch OFF.<br><b>4.</b> If room becomes occupied or AC is OFF → alert clears, normal monitoring resumes.</div><div class="hint">Vacancy timers use the simulated clock and temporary in-memory session data. They reset when the app reloads.</div></div>
     </div>
     <div class="card section-gap"><h3>Wastage History</h3><div class="table-wrap table-scroll"><table><thead><tr><th>Time</th><th>Room</th><th>Event</th><th>Estimated waste (kWh)</th></tr></thead><tbody id="wasteHistory"></tbody></table></div></div>
   </section>
@@ -117,7 +117,7 @@
   </section>
 
   <section class="content" id="view-analytics">
-    <div class="sec-title">Analytics &amp; Reports</div><div class="sec-sub">Trends and comparisons from simulated and user-entered data stored in this browser.</div>
+    <div class="sec-title">Analytics &amp; Reports</div><div class="sec-sub">Trends and comparisons from simulated and user-entered data in this temporary app session.</div>
     <div class="grid grid-2">
       <div class="card"><h3>Daily Energy Consumption (kWh, last 7 days)</h3><div class="chart-box"><canvas id="chartDaily"></canvas></div></div>
       <div class="card"><h3>Weekly / Monthly Trend</h3><div class="row trend-row"><select id="trendMode"><option value="week">Weekly</option><option value="month">Monthly</option></select></div><div class="chart-box"><canvas id="chartTrend"></canvas></div></div>
@@ -131,7 +131,7 @@
     <div class="sec-title">Settings</div><div class="sec-sub">Simulation controls and data management.</div>
     <div class="grid grid-2">
       <div class="card"><h3>Simulation Clock</h3><div class="form-grid"><label class="f">Simulated time step (minutes per tick)<input type="number" id="tickMin" min="1" max="60" value="5"></label></div><div class="row"><button class="btn" id="btnTick">Advance Simulation by 1 Tick</button><button class="btn btn-ghost" id="btnAutoSim">Start Auto-Simulation</button></div><p class="hint">Auto-simulation advances the clock every 3 seconds and applies scenario-based changes, occupancy events and wastage checks.</p></div>
-      <div class="card"><h3>Data Management</h3><p class="hint data-hint">All data is stored in this browser's LocalStorage.</p><div class="row"><button class="btn btn-ghost" id="btnLoadDemo">Load Demo Data</button><button class="btn btn-danger" id="btnReset">Reset All Data</button></div></div>
+      <div class="card"><h3>Data Management</h3><p class="hint data-hint">Temporary demo data loads automatically. Changes are kept only in memory and reset on reload.</p><div class="row"><button class="btn btn-ghost" id="btnLoadDemo">Reload Demo Data</button><button class="btn btn-danger" id="btnReset">Clear Temporary Data</button></div></div>
     </div>
     <div class="card section-gap"><h3>About This Project</h3><p class="hint about"><b>EcoVision</b> by team <b>EcoVelle</b> · SDG 13 – Climate Action<br>Dheetshanyia (Cybersecurity), Melvin Reyon (VLSI), Prathibha (CSE), Arul Jebasin (CSE)<br><br>Occupancy can be simulated or detected locally from a camera after permission is granted. Video frames are not stored or uploaded; detection libraries and model assets are downloaded when camera monitoring starts. The platform does not use IoT hardware or control real air conditioners.</p></div>
   </section>

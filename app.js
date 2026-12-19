@@ -1,4 +1,3 @@
-const STORAGE_KEY = "ecovision_state_v1";
 const now = () => new Date();
 
 const defaultState = () => ({
@@ -15,7 +14,7 @@ const defaultState = () => ({
   alerts: {}
 });
 
-let state = loadState();
+let state = createDemoState();
 let editingRoomId = null;
 let autoTimer = null;
 let occupancySimulationTimer = null;
@@ -26,26 +25,6 @@ let cameraStarting = false;
 let cameraActive = false;
 let detectionModelPromise = null;
 let simulationRoomId = null;
-
-function loadState() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    const restored = saved ? { ...defaultState(), ...saved } : defaultState();
-    restored.rooms = Array.isArray(restored.rooms) ? restored.rooms.map(room => ({
-      ...room,
-      occupantCount: Number.isInteger(room.occupantCount) && room.occupantCount >= 0
-        ? room.occupantCount
-        : (room.occupancy === "occupied" ? 1 : 0)
-    })) : [];
-    return restored;
-  } catch (_) {
-    return defaultState();
-  }
-}
-
-function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-}
 
 function uid() {
   return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -75,7 +54,6 @@ function toast(message) {
 
 function advanceTime(minutes) {
   state.simulatedTime = new Date(new Date(state.simulatedTime).getTime() + minutes * 60000).toISOString();
-  saveState();
 }
 
 function destroyChart(id) {
@@ -195,7 +173,6 @@ function saveRoom() {
     state.rooms.push(room);
     addNotification(`${room.name} room added`);
   }
-  saveState();
   closeRoomModal();
   renderAll();
   toast(isEditing ? "Room updated." : "Room added.");
@@ -207,7 +184,6 @@ function deleteRoom(roomId) {
   state.rooms = state.rooms.filter(item => item.id !== roomId);
   state.alerts && delete state.alerts[roomId];
   addNotification(`${room.name} removed`);
-  saveState();
   renderAll();
   toast("Room deleted.");
 }
@@ -219,7 +195,6 @@ function recordTemperature(roomId, value, source) {
   state.temperatureHistory.unshift({ roomId, roomName: room.name, value, source, time: state.simulatedTime });
   state.temperatureHistory = state.temperatureHistory.slice(0, 500);
   addNotification(`${room.name}: temperature ${value.toFixed(1)} °C (${source})`);
-  saveState();
   renderAll();
   toast("Temperature reading recorded.");
 }
@@ -237,7 +212,6 @@ function setOccupantCount(roomId, count, source) {
   state.occupancyHistory.unshift({ roomId, roomName: room.name, event, count, source, time: state.simulatedTime });
   state.occupancyHistory = state.occupancyHistory.slice(0, 500);
   addNotification(`${room.name}: ${event} (${source})`);
-  saveState();
   checkWastage();
   renderAll();
 }
@@ -254,7 +228,6 @@ function toggleAC(roomId) {
   state.acHistory.unshift({ roomId, roomName: room.name, action: room.acOn ? "ON" : "OFF", source: "User-entered", time: state.simulatedTime });
   state.acHistory = state.acHistory.slice(0, 500);
   addNotification(`${room.name} AC switched ${room.acOn ? "ON" : "OFF"}`);
-  saveState();
   checkWastage();
   renderAll();
   toast(`AC switched ${room.acOn ? "ON" : "OFF"}.`);
@@ -282,7 +255,6 @@ function checkWastage() {
       delete state.alerts[room.id];
     }
   });
-  saveState();
 }
 
 function renderAC() {
@@ -459,7 +431,6 @@ function run24hSimulation() {
   }
   state.temperatureHistory = state.temperatureHistory.slice(0,500);
   addNotification(`24-hour temperature simulation completed for ${room.name}`);
-  saveState();
   renderAll();
   toast("24-hour simulation completed.");
 }
@@ -645,34 +616,35 @@ function advanceSimulation() {
     }
   }
   checkWastage();
-  saveState();
   renderAll();
   toast(`Simulation advanced by ${minutes} minutes.`);
 }
 
-function loadDemoData() {
-  state.rooms = [
-    {id:uid(),name:"Lab 201",type:"Laboratory",acAvailable:true,temperature:28.4,occupancy:"unoccupied",occupantCount:0,power:1.8,hours:8,acOn:true,vacantSince:state.simulatedTime},
+function createDemoState() {
+  const demo = defaultState();
+  const demoTime = demo.simulatedTime;
+  demo.rooms = [
+    {id:uid(),name:"Lab 201",type:"Laboratory",acAvailable:true,temperature:28.4,occupancy:"unoccupied",occupantCount:0,power:1.8,hours:8,acOn:true,vacantSince:demoTime},
     {id:uid(),name:"Classroom A",type:"Classroom",acAvailable:true,temperature:26.1,occupancy:"occupied",occupantCount:24,power:1.5,hours:7,acOn:true,vacantSince:null},
     {id:uid(),name:"Library",type:"Library",acAvailable:true,temperature:24.8,occupancy:"occupied",occupantCount:8,power:2.2,hours:10,acOn:true,vacantSince:null},
     {id:uid(),name:"Staff Room",type:"Office",acAvailable:true,temperature:29.2,occupancy:"unoccupied",occupantCount:0,power:1.2,hours:6,acOn:false,vacantSince:null},
     {id:uid(),name:"Server Corner",type:"Laboratory",acAvailable:false,temperature:31.0,occupancy:"occupied",occupantCount:1,power:0,hours:0,acOn:false,vacantSince:null},
-    {id:uid(),name:"Conference Hall",type:"Conference Room",acAvailable:true,temperature:27.5,occupancy:"unoccupied",occupantCount:0,power:3,hours:5,acOn:true,vacantSince:state.simulatedTime}
+    {id:uid(),name:"Conference Hall",type:"Conference Room",acAvailable:true,temperature:27.5,occupancy:"unoccupied",occupantCount:0,power:3,hours:5,acOn:true,vacantSince:demoTime}
   ];
-  state.temperatureHistory = state.rooms.slice(0,4).map((room,index)=>({roomId:room.id,roomName:room.name,value:room.temperature,source:index%2?"User-entered":"Simulated",time:state.simulatedTime}));
-  state.occupancyHistory = [];
-  state.acHistory = [];
-  state.wastageHistory = [];
-  state.notifications = [];
-  addNotification("Demo data loaded");
-  saveState();
+  demo.temperatureHistory = demo.rooms.slice(0,4).map((room,index)=>({roomId:room.id,roomName:room.name,value:room.temperature,source:index%2?"User-entered":"Simulated",time:demoTime}));
+  demo.notifications = [{id:uid(),message:"Temporary demo data loaded",time:demoTime}];
+  return demo;
+}
+
+function loadDemoData() {
+  state = createDemoState();
   checkWastage();
   renderAll();
-  toast("Demo data loaded.");
+  toast("Temporary demo data loaded.");
 }
 
 function resetData() {
-  if (!confirm("Reset all EcoVision data in this browser?")) return;
+  if (!confirm("Clear all temporary EcoVision data for this session?")) return;
   stopCameraMonitoring();
   if (occupancySimulationTimer) {
     clearInterval(occupancySimulationTimer);
@@ -680,10 +652,8 @@ function resetData() {
     document.getElementById("btnAutoOcc").textContent = "Start Automatic Simulation";
   }
   state = defaultState();
-  localStorage.removeItem(STORAGE_KEY);
-  saveState();
   renderAll();
-  toast("All data reset.");
+  toast("Temporary data cleared.");
 }
 
 function setupEvents() {
@@ -694,13 +664,13 @@ function setupEvents() {
   document.getElementById("btnManualTemp").addEventListener("click",()=>recordTemperature(document.getElementById("tempRoom").value,Number(document.getElementById("tempValue").value),"User-entered"));
   document.getElementById("btnSimOne").addEventListener("click",()=>{const roomId=document.getElementById("simRoom").value;const value=generateTemperature(roomId,document.getElementById("simScenario").value);recordTemperature(roomId,value,"Simulated");});
   document.getElementById("btnSimRun").addEventListener("click",run24hSimulation);
-  document.getElementById("btnClearTemp").addEventListener("click",()=>{state.temperatureHistory=[];saveState();renderAll();toast("Temperature history cleared.");});
+  document.getElementById("btnClearTemp").addEventListener("click",()=>{state.temperatureHistory=[];renderAll();toast("Temperature history cleared.");});
   document.getElementById("btnSetOcc").addEventListener("click",()=>setOccupancy(document.getElementById("occRoom").value,document.getElementById("occStatus").value,"User-entered"));
   document.getElementById("btnSimOcc").addEventListener("click",simulateOccupancy);
   document.getElementById("btnAutoOcc").addEventListener("click",toggleAutomaticOccupancySimulation);
   document.getElementById("btnStartCamera").addEventListener("click",startCameraMonitoring);
   document.getElementById("btnStopCamera").addEventListener("click",stopCameraMonitoring);
-  document.getElementById("btnSaveVacancy").addEventListener("click",()=>{const value=Number(document.getElementById("vacancyMin").value);if(value<1||value>240)return toast("Enter 1–240 minutes.");state.vacancyMinutes=value;saveState();checkWastage();renderAll();toast("Vacancy threshold saved.");});
+  document.getElementById("btnSaveVacancy").addEventListener("click",()=>{const value=Number(document.getElementById("vacancyMin").value);if(value<1||value>240)return toast("Enter 1–240 minutes.");state.vacancyMinutes=value;checkWastage();renderAll();toast("Vacancy threshold saved.");});
   document.getElementById("btnCalc").addEventListener("click",calculateEnergy);
   document.getElementById("btnUseRoom").addEventListener("click",()=>loadCalcRoom(true));
   document.getElementById("trendMode").addEventListener("change",renderAnalytics);
@@ -732,7 +702,16 @@ function renderAll() {
   renderReport();
 }
 
+function clearLegacySavedState() {
+  try {
+    localStorage.removeItem("ecovision_state_v1");
+  } catch (error) {
+    console.warn("Could not clear previously saved EcoVision data.", error);
+  }
+}
+
 document.addEventListener("DOMContentLoaded",()=>{
+  clearLegacySavedState();
   setupNavigation();
   setupEvents();
   renderAll();

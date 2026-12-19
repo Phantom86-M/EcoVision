@@ -1,6 +1,6 @@
 # EcoVision
 
-EcoVision is a browser-based, software-only smart AC energy monitoring and wastage simulation platform supporting the SDG 13 climate-action theme.
+EcoVision is a browser-based smart AC energy monitoring and wastage simulation platform supporting the SDG 13 climate-action theme.
 
 ## Requirements
 
@@ -11,7 +11,7 @@ EcoVision is a browser-based, software-only smart AC energy monitoring and wasta
 - Control virtual AC state and track usage history.
 - Detect wastage when an AC-equipped room remains unoccupied beyond a configurable vacancy threshold.
 - Calculate daily energy use, wasted energy, tariff savings, and estimated CO2e avoided.
-- Display dashboard, chart, and analytics views with data persisted in browser LocalStorage.
+- Load temporary sample data on every app launch; changes remain in memory and are discarded on reload.
 - Export the summary report as CSV.
 - Support responsive desktop and mobile layouts.
 - Camera access is opt-in and requires browser permission; the video stream stays in the browser and is not recorded or uploaded.
