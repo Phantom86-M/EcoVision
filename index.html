@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EcoVision – Smart AC Energy Monitoring | EcoVelle</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <div class="brand"><div class="brand-icon">🌿</div>EcoVision</div>
+  <div class="brand-sub">SMART AC ENERGY PLATFORM · SDG 13</div>
+  <button class="nav-btn active" data-view="dashboard">📊 Dashboard</button>
+  <button class="nav-btn" data-view="rooms">🏫 Room Management</button>
+  <button class="nav-btn" data-view="temperature">🌡️ Temperature</button>
+  <button class="nav-btn" data-view="occupancy">👥 Occupancy</button>
+  <button class="nav-btn" data-view="ac">❄️ AC Control</button>
+  <button class="nav-btn" data-view="wastage">⚠️ Wastage Alerts</button>
+  <button class="nav-btn" data-view="energy">⚡ Energy &amp; Carbon</button>
+  <button class="nav-btn" data-view="analytics">📈 Analytics</button>
+  <button class="nav-btn" data-view="settings">⚙️ Settings</button>
+  <div class="sidebar-foot">Team EcoVelle<br>Dheetshanyia · Melvin Reyon<br>Prathibha · Arul Jebasin<br><span class="sim-badge">100% software simulation</span></div>
+</aside>
+
+<div class="main">
+  <header class="topbar">
+    <div class="topbar-title">
+      <button class="menu-toggle" id="menuToggle" aria-label="Toggle menu">☰</button>
+      <div><h1 id="pageTitle">Dashboard</h1><p id="pageSub">Overview of simulated rooms, AC usage and savings</p></div>
+    </div>
+    <div class="row">
+      <span class="legend-sim"><span class="dot sim-dot"></span>Simulated</span>
+      <span class="legend-sim"><span class="dot user-dot"></span>User-entered</span>
+    </div>
+  </header>
+
+  <section class="content active" id="view-dashboard">
+    <div class="disclaimer">All readings in this platform are software-simulated or user-entered. No physical sensors, IoT devices or real AC control are used.</div>
+    <div class="grid grid-4" id="dashStats"></div>
+    <div class="grid grid-2 section-gap">
+      <div class="card"><h3>Room Status Overview</h3><div class="chart-box"><canvas id="chartStatus"></canvas></div></div>
+      <div class="card"><h3>Energy Wastage Alerts <span class="tag tag-warn" id="dashAlertCount">0</span></h3><div class="alert-list" id="dashAlerts"></div></div>
+    </div>
+    <div class="grid grid-2 section-gap">
+      <div class="card"><h3>Recent Notifications</h3><div class="notif-feed" id="dashNotif"></div></div>
+      <div class="card"><h3>Estimated Consumption by Room (kWh, today)</h3><div class="chart-box"><canvas id="chartRoomKwh"></canvas></div></div>
+    </div>
+  </section>
+
+  <section class="content" id="view-rooms">
+    <div class="row section-gap-small"><div><div class="sec-title">Room Management</div><div class="sec-sub">Add, edit and remove rooms. Non-AC rooms disable AC controls and alerts automatically.</div></div><div class="spacer"></div><button class="btn" id="btnAddRoom">+ Add Room</button></div>
+    <div class="card"><div class="table-wrap"><table><thead><tr><th>Room</th><th>Type</th><th>AC</th><th>Temp (°C)</th><th>Occupancy</th><th>AC Status</th><th>Actions</th></tr></thead><tbody id="roomTable"></tbody></table></div><div class="empty" id="roomEmpty" style="display:none">No rooms yet. Click "Add Room" to begin.</div></div>
+  </section>
+
+  <section class="content" id="view-temperature">
+    <div class="sec-title">Virtual Temperature Monitoring</div><div class="sec-sub">Enter temperatures manually or run an automatic simulation scenario. Every reading is labelled as simulated or user-entered.</div>
+    <div class="grid grid-2">
+      <div class="card"><h3>Manual Temperature Entry <span class="tag tag-user">User-entered</span></h3><div class="form-grid"><label class="f">Room<select id="tempRoom"></select></label><label class="f">Temperature (°C)<input type="number" id="tempValue" step="0.1" min="-10" max="60" placeholder="e.g. 27.5"></label></div><button class="btn" id="btnManualTemp">Record Reading</button></div>
+      <div class="card"><h3>Automatic Simulation <span class="tag tag-sim">Simulated</span></h3><div class="form-grid"><label class="f">Room<select id="simRoom"></select></label><label class="f">Scenario<select id="simScenario"><option value="coolMorning">Cool morning</option><option value="normal">Normal room temperature</option><option value="hotAfternoon">Hot afternoon</option><option value="acCooling">Simulated AC cooling</option></select></label></div><div class="row"><button class="btn" id="btnSimOne">Generate Reading</button><button class="btn btn-ghost" id="btnSimRun">Run 24h Simulation</button></div><p class="hint">The 24h run generates one reading per simulated hour for the selected room, based on the scenario and whether its AC is ON.</p></div>
+    </div>
+    <div class="card section-gap"><h3>Temperature History <span class="tag tag-muted" id="tempHistCount">0 readings</span></h3><div class="chart-box chart-tall"><canvas id="chartTemp"></canvas></div><div class="row chart-actions"><button class="btn btn-ghost btn-sm" id="btnClearTemp">Clear Temperature History</button></div></div>
+  </section>
+
+  <section class="content" id="view-occupancy">
+    <div class="sec-title">Virtual Occupancy Monitoring</div><div class="sec-sub">Mark rooms occupied or unoccupied, or simulate people entering and leaving. The vacancy timer prevents immediate alerts.</div>
+    <div class="grid grid-2">
+      <div class="card"><h3>Set Occupancy <span class="tag tag-user">User-entered</span></h3><div class="form-grid"><label class="f">Room<select id="occRoom"></select></label><label class="f">Status<select id="occStatus"><option value="occupied">Occupied</option><option value="unoccupied">Unoccupied</option></select></label></div><button class="btn" id="btnSetOcc">Update Occupancy</button></div>
+      <div class="card"><h3>Simulate People Movement <span class="tag tag-sim">Simulated</span></h3><div class="form-grid"><label class="f">Room<select id="simOccRoom"></select></label><label class="f">Event<select id="simOccEvent"><option value="enter">Person enters</option><option value="leave">Person leaves</option><option value="random">Random activity (5 min)</option></select></label></div><button class="btn" id="btnSimOcc">Simulate Event</button></div>
+    </div>
+    <div class="grid grid-2 section-gap">
+      <div class="card"><h3>Vacancy Timer Settings</h3><div class="form-grid"><label class="f">Vacancy threshold (minutes)<input type="number" id="vacancyMin" min="1" max="240" value="15"></label></div><button class="btn btn-ghost" id="btnSaveVacancy">Save Threshold</button><p class="hint">Alerts only fire after a room has remained unoccupied for longer than this threshold while its AC is ON.</p></div>
+      <div class="card"><h3>Occupancy History</h3><div class="table-wrap table-scroll"><table><thead><tr><th>Time</th><th>Room</th><th>Event</th><th>Source</th></tr></thead><tbody id="occHistory"></tbody></table></div></div>
+    </div>
+  </section>
+
+  <section class="content" id="view-ac">
+    <div class="sec-title">Virtual AC Monitoring</div><div class="sec-sub">Switch simulated AC ON or OFF and configure power rating and operating hours. Non-AC rooms are excluded.</div>
+    <div class="room-grid" id="acGrid"></div>
+    <div class="card section-gap"><h3>AC Usage History</h3><div class="table-wrap table-scroll-ac"><table><thead><tr><th>Time</th><th>Room</th><th>Action</th><th>Source</th></tr></thead><tbody id="acHistory"></tbody></table></div></div>
+  </section>
+
+  <section class="content" id="view-wastage">
+    <div class="sec-title">Intelligent Energy Wastage Detection</div><div class="sec-sub">Rule-based engine: AC ON + room unoccupied beyond the vacancy threshold = wastage alert with recommendation.</div>
+    <div class="grid grid-2">
+      <div class="card"><h3>Active Alerts <span class="tag tag-warn" id="wasteCount">0</span></h3><div class="alert-list" id="wasteAlerts"></div></div>
+      <div class="card"><h3>Detection Rules</h3><div class="alert"><b>1.</b> If AC is not installed → display "No AC installed"; AC monitoring disabled.<br><b>2.</b> Else, if room is unoccupied and AC is ON → start vacancy timer.<br><b>3.</b> If vacancy exceeds threshold while AC is ON → wastage alert + recommendation to switch OFF.<br><b>4.</b> If room becomes occupied or AC is OFF → alert clears, normal monitoring resumes.</div><div class="hint">Vacancy timers use the simulated clock shown in the Settings panel and are tracked in LocalStorage.</div></div>
+    </div>
+    <div class="card section-gap"><h3>Wastage History</h3><div class="table-wrap table-scroll"><table><thead><tr><th>Time</th><th>Room</th><th>Event</th><th>Estimated waste (kWh)</th></tr></thead><tbody id="wasteHistory"></tbody></table></div></div>
+  </section>
+
+  <section class="content" id="view-energy">
+    <div class="sec-title">Energy Consumption &amp; Carbon Emission Calculator</div><div class="sec-sub">Energy (kWh) = AC Power (kW) × Operating Time (h). Carbon avoided = Electricity saved (kWh) × Emission factor (kg CO₂e/kWh).</div>
+    <div class="grid grid-2">
+      <div class="card"><h3>Calculator Inputs</h3><div class="form-grid"><label class="f">Room<select id="calcRoom"></select></label><label class="f">AC power rating (kW)<input type="number" id="calcPower" step="0.1" min="0" value="1.5"></label><label class="f">Daily operating hours<input type="number" id="calcHours" step="0.1" min="0" max="24" value="8"></label><label class="f">Unnecessary hours<input type="number" id="calcWaste" step="0.1" min="0" max="24" value="2"></label><label class="f">Tariff (per kWh)<input type="number" id="calcTariff" step="0.01" min="0" value="0.15"></label><label class="f">Grid emission factor (kg CO₂e/kWh)<input type="number" id="calcFactor" step="0.01" min="0" value="0.71"></label></div><div class="row"><button class="btn" id="btnCalc">Calculate</button><button class="btn btn-ghost" id="btnUseRoom">Load Room Settings</button></div><p class="hint">Replace the example emission factor and tariff with values for your local grid.</p></div>
+      <div class="card"><h3>Results <span class="tag tag-user">Estimated</span></h3><div id="calcResults"><div class="empty">Enter values and click Calculate.</div></div></div>
+    </div>
+    <div class="grid grid-4 section-gap" id="carbonStats"></div>
+  </section>
+
+  <section class="content" id="view-analytics">
+    <div class="sec-title">Analytics &amp; Reports</div><div class="sec-sub">Trends and comparisons from simulated and user-entered data stored in this browser.</div>
+    <div class="grid grid-2">
+      <div class="card"><h3>Daily Energy Consumption (kWh, last 7 days)</h3><div class="chart-box"><canvas id="chartDaily"></canvas></div></div>
+      <div class="card"><h3>Weekly / Monthly Trend</h3><div class="row trend-row"><select id="trendMode"><option value="week">Weekly</option><option value="month">Monthly</option></select></div><div class="chart-box"><canvas id="chartTrend"></canvas></div></div>
+      <div class="card"><h3>AC Operating Hours by Room</h3><div class="chart-box"><canvas id="chartHours"></canvas></div></div>
+      <div class="card"><h3>Potential Savings vs Consumption (kWh)</h3><div class="chart-box"><canvas id="chartSavings"></canvas></div></div>
+    </div>
+    <div class="card section-gap"><h3>Summary Report</h3><div class="table-wrap"><table><thead><tr><th>Room</th><th>Consumption (kWh)</th><th>Wasted (kWh)</th><th>Savings (kWh)</th><th>CO₂e avoided (kg)</th><th>Cost savings</th></tr></thead><tbody id="reportBody"></tbody></table></div><div class="row report-actions"><button class="btn btn-ghost btn-sm" id="btnExport">Export CSV</button></div></div>
+  </section>
+
+  <section class="content" id="view-settings">
+    <div class="sec-title">Settings</div><div class="sec-sub">Simulation controls and data management.</div>
+    <div class="grid grid-2">
+      <div class="card"><h3>Simulation Clock</h3><div class="form-grid"><label class="f">Simulated time step (minutes per tick)<input type="number" id="tickMin" min="1" max="60" value="5"></label></div><div class="row"><button class="btn" id="btnTick">Advance Simulation by 1 Tick</button><button class="btn btn-ghost" id="btnAutoSim">Start Auto-Simulation</button></div><p class="hint">Auto-simulation advances the clock every 3 seconds and applies scenario-based changes, occupancy events and wastage checks.</p></div>
+      <div class="card"><h3>Data Management</h3><p class="hint data-hint">All data is stored in this browser's LocalStorage.</p><div class="row"><button class="btn btn-ghost" id="btnLoadDemo">Load Demo Data</button><button class="btn btn-danger" id="btnReset">Reset All Data</button></div></div>
+    </div>
+    <div class="card section-gap"><h3>About This Project</h3><p class="hint about"><b>EcoVision</b> by team <b>EcoVelle</b> · SDG 13 – Climate Action<br>Dheetshanyia (Cybersecurity), Melvin Reyon (VLSI), Prathibha (CSE), Arul Jebasin (CSE)<br><br>This is a 100% software-based simulation. It does not use physical sensors, ESP32 or IoT hardware, and it does not control real air conditioners.</p></div>
+  </section>
+</div>
+
+<div class="modal-bg" id="roomModal">
+  <div class="modal"><h2 id="roomModalTitle">Add Room</h2><div class="form-grid"><label class="f">Room name<input id="rName" placeholder="e.g. Lab 201"></label><label class="f">Room type<select id="rType"><option>Classroom</option><option>Laboratory</option><option>Office</option><option>Library</option><option>Conference Room</option><option>Other</option></select></label><label class="f">AC available<select id="rAC"><option value="yes">Yes</option><option value="no">No</option></select></label><label class="f">Initial temperature (°C)<input type="number" id="rTemp" step="0.1" value="26"></label><label class="f">Occupancy<select id="rOcc"><option value="unoccupied">Unoccupied</option><option value="occupied">Occupied</option></select></label><label class="f">AC power (kW)<input type="number" id="rPower" step="0.1" value="1.5" min="0"></label><label class="f">Daily operating hours<input type="number" id="rHours" step="0.1" value="8" min="0" max="24"></label></div><div class="modal-foot"><button class="btn btn-ghost" id="rCancel">Cancel</button><button class="btn" id="rSave">Save Room</button></div></div>
+</div>
+<div class="toast-wrap" id="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>

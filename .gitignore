@@ -1,0 +1,13 @@
+# Local environment and editor files
+.vscode/
+.idea/
+*.local
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Python server cache
+__pycache__/
+*.py[cod]
