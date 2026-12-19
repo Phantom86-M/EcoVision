@@ -18,12 +18,26 @@ const defaultState = () => ({
 let state = loadState();
 let editingRoomId = null;
 let autoTimer = null;
+let occupancySimulationTimer = null;
 let charts = {};
+let cameraStream = null;
+let cameraSession = 0;
+let cameraStarting = false;
+let cameraActive = false;
+let detectionModelPromise = null;
+let simulationRoomId = null;
 
 function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return saved ? { ...defaultState(), ...saved } : defaultState();
+    const restored = saved ? { ...defaultState(), ...saved } : defaultState();
+    restored.rooms = Array.isArray(restored.rooms) ? restored.rooms.map(room => ({
+      ...room,
+      occupantCount: Number.isInteger(room.occupantCount) && room.occupantCount >= 0
+        ? room.occupantCount
+        : (room.occupancy === "occupied" ? 1 : 0)
+    })) : [];
+    return restored;
   } catch (_) {
     return defaultState();
   }
@@ -82,7 +96,7 @@ function getRoomOptions() {
 }
 
 function refreshRoomSelects() {
-  const ids = ["tempRoom", "simRoom", "occRoom", "simOccRoom", "calcRoom"];
+  const ids = ["tempRoom", "simRoom", "occRoom", "simOccRoom", "autoOccRoom", "cameraRoom", "calcRoom"];
   ids.forEach(id => {
     const select = document.getElementById(id);
     if (!select) return;
@@ -124,7 +138,7 @@ function renderRooms() {
       <td>${room.acAvailable ? "Installed" : "None"}</td>
       <td>${room.acAvailable ? "Yes" : "No"}</td>
       <td>${Number(room.temperature).toFixed(1)}</td>
-      <td><span class="status-pill ${room.occupancy}">${room.occupancy}</span></td>
+      <td><span class="status-pill ${room.occupancy}">${room.occupantCount} ${room.occupantCount === 1 ? "person" : "people"}</span></td>
       <td>${room.acAvailable ? `<span class="status-pill ${room.acOn ? "on" : "off"}">${room.acOn ? "ON" : "OFF"}</span>` : "Disabled"}</td>
       <td><button class="btn btn-ghost btn-sm" data-edit-room="${room.id}">Edit</button><button class="btn btn-danger btn-sm" data-delete-room="${room.id}">Delete</button></td>
     </tr>`).join("");
@@ -170,11 +184,14 @@ function saveRoom() {
 
   if (editingRoomId) {
     const room = roomById(editingRoomId);
-    Object.assign(room, data);
+    const occupantCount = room.occupancy === data.occupancy
+      ? room.occupantCount
+      : (data.occupancy === "occupied" ? 1 : 0);
+    Object.assign(room, data, { occupantCount });
     if (!room.acAvailable) room.acOn = false;
     addNotification(`${room.name} room settings updated`);
   } else {
-    const room = { id: uid(), ...data, vacantSince: null };
+    const room = { id: uid(), ...data, occupantCount: data.occupancy === "occupied" ? 1 : 0, vacantSince: null };
     state.rooms.push(room);
     addNotification(`${room.name} room added`);
   }
@@ -207,25 +224,33 @@ function recordTemperature(roomId, value, source) {
   toast("Temperature reading recorded.");
 }
 
-function setOccupancy(roomId, status, source) {
+function setOccupantCount(roomId, count, source) {
   const room = roomById(roomId);
-  if (!room) return;
-  room.occupancy = status;
-  room.vacantSince = status === "unoccupied" && room.acOn ? state.simulatedTime : null;
-  state.occupancyHistory.unshift({ roomId, roomName: room.name, event: status === "occupied" ? "Person present" : "Room unoccupied", source, time: state.simulatedTime });
+  if (!room || !Number.isInteger(count) || count < 0) return;
+  const previousCount = room.occupantCount || 0;
+  if (previousCount === count) return;
+  room.occupantCount = count;
+  room.occupancy = count > 0 ? "occupied" : "unoccupied";
+  room.vacantSince = count === 0 && room.acOn ? state.simulatedTime : null;
+  const delta = count - previousCount;
+  const event = `${delta > 0 ? `${delta} entered` : `${Math.abs(delta)} exited`} · ${count} inside`;
+  state.occupancyHistory.unshift({ roomId, roomName: room.name, event, count, source, time: state.simulatedTime });
   state.occupancyHistory = state.occupancyHistory.slice(0, 500);
-  addNotification(`${room.name}: ${status} (${source})`);
+  addNotification(`${room.name}: ${event} (${source})`);
   saveState();
   checkWastage();
   renderAll();
-  toast("Occupancy updated.");
+}
+
+function setOccupancy(roomId, status, source) {
+  setOccupantCount(roomId, status === "occupied" ? 1 : 0, source);
 }
 
 function toggleAC(roomId) {
   const room = roomById(roomId);
   if (!room || !room.acAvailable) return;
   room.acOn = !room.acOn;
-  room.vacantSince = room.acOn && room.occupancy === "unoccupied" ? state.simulatedTime : null;
+  room.vacantSince = room.acOn && room.occupantCount === 0 ? state.simulatedTime : null;
   state.acHistory.unshift({ roomId, roomName: room.name, action: room.acOn ? "ON" : "OFF", source: "User-entered", time: state.simulatedTime });
   state.acHistory = state.acHistory.slice(0, 500);
   addNotification(`${room.name} AC switched ${room.acOn ? "ON" : "OFF"}`);
@@ -242,7 +267,7 @@ function checkWastage() {
       delete state.alerts[room.id];
       return;
     }
-    const unoccupiedMs = room.occupancy === "unoccupied" && room.acOn && room.vacantSince
+    const unoccupiedMs = room.occupantCount === 0 && room.acOn && room.vacantSince
       ? new Date(state.simulatedTime) - new Date(room.vacantSince)
       : 0;
     if (unoccupiedMs >= state.vacancyMinutes * 60000) {
@@ -263,7 +288,7 @@ function checkWastage() {
 function renderAC() {
   document.getElementById("acGrid").innerHTML = state.rooms.map(room => {
     if (!room.acAvailable) return `<div class="room-card off"><h4>${escapeHtml(room.name)}</h4><p>No AC installed</p><button class="btn btn-ghost btn-sm" disabled>Disabled</button></div>`;
-    return `<div class="room-card ${room.acOn ? "on" : "off"} ${state.alerts?.[room.id] ? "alert" : ""}"><h4>${escapeHtml(room.name)}</h4><p>Temperature: ${Number(room.temperature).toFixed(1)} °C</p><p>Occupancy: ${room.occupancy}</p><p>Power: ${room.power} kW · Hours: ${room.hours}</p><button class="btn ${room.acOn ? "btn-danger" : ""}" data-toggle-ac="${room.id}">Switch ${room.acOn ? "OFF" : "ON"}</button></div>`;
+    return `<div class="room-card ${room.acOn ? "on" : "off"} ${state.alerts?.[room.id] ? "alert" : ""}"><h4>${escapeHtml(room.name)}</h4><p>Temperature: ${Number(room.temperature).toFixed(1)} °C</p><p>Occupants: ${room.occupantCount}</p><p>Power: ${room.power} kW · Hours: ${room.hours}</p><button class="btn ${room.acOn ? "btn-danger" : ""}" data-toggle-ac="${room.id}">Switch ${room.acOn ? "OFF" : "ON"}</button></div>`;
   }).join("") || `<div class="empty">No rooms configured.</div>`;
   document.querySelectorAll("[data-toggle-ac]").forEach(button => button.addEventListener("click", () => toggleAC(button.dataset.toggleAc)));
   document.getElementById("acHistory").innerHTML = state.acHistory.slice(0, 100).map(item => `<tr><td>${timeLabel(item.time)}</td><td>${escapeHtml(item.roomName)}</td><td>${item.action}</td><td>${item.source}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">No AC activity yet.</td></tr>`;
@@ -284,6 +309,8 @@ function renderWastage() {
 function renderHistory() {
   document.getElementById("tempHistCount").textContent = `${state.temperatureHistory.length} readings`;
   document.getElementById("occHistory").innerHTML = state.occupancyHistory.slice(0, 100).map(item => `<tr><td>${timeLabel(item.time)}</td><td>${escapeHtml(item.roomName)}</td><td>${escapeHtml(item.event)}</td><td>${item.source}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">No occupancy events yet.</td></tr>`;
+  document.getElementById("occupancyCounts").innerHTML = state.rooms.map(room => `<div class="card stat"><div class="stat-label">${escapeHtml(room.name)}</div><div class="stat-value person-count">${room.occupantCount}</div><div class="stat-note">${room.occupantCount === 1 ? "person" : "people"} currently inside</div></div>`).join("") || `<div class="empty">Add a room to start occupancy monitoring.</div>`;
+  renderCameraState();
 }
 
 function roomMetrics(room) {
@@ -296,12 +323,12 @@ function roomMetrics(room) {
 function renderDashboard() {
   const activeRooms = state.rooms.filter(room => room.acAvailable);
   const acOn = activeRooms.filter(room => room.acOn).length;
-  const occupied = state.rooms.filter(room => room.occupancy === "occupied").length;
+  const occupied = state.rooms.reduce((sum, room) => sum + room.occupantCount, 0);
   const todayKwh = state.rooms.reduce((sum, room) => sum + roomMetrics(room).consumption, 0);
   document.getElementById("dashStats").innerHTML = [
     ["Total Rooms", state.rooms.length, "Configured in platform"],
     ["AC Units ON", acOn, "Out of " + activeRooms.length + " AC rooms"],
-    ["Occupied Rooms", occupied, "Out of " + state.rooms.length + " rooms"],
+    ["People Inside", occupied, "Across " + state.rooms.length + " rooms"],
     ["Est. Consumption", `${todayKwh.toFixed(1)} kWh`, "Today"]
   ].map(([label, value, note]) => `<div class="card stat"><div class="stat-label">${label}</div><div class="stat-value">${value}</div><div class="stat-note">${note}</div></div>`).join("");
 
@@ -442,12 +469,162 @@ function simulateOccupancy() {
   const room = roomById(roomId);
   if (!room) return toast("Select a room.");
   const event = document.getElementById("simOccEvent").value;
-  if (event === "random") {
-    const occupied = Math.random() > .5;
-    setOccupancy(roomId, occupied ? "occupied" : "unoccupied", "Simulated");
-  } else {
-    setOccupancy(roomId, event === "enter" ? "occupied" : "unoccupied", "Simulated");
+  const entering = event === "enter" || (event === "random" && (room.occupantCount === 0 || Math.random() > .45));
+  setOccupantCount(roomId, Math.max(0, room.occupantCount + (entering ? 1 : -1)), "Simulated");
+}
+
+function setCameraStatus(message, live = false) {
+  const status = document.getElementById("cameraStatus");
+  status.textContent = message;
+  status.classList.toggle("live", live);
+}
+
+function renderCameraState() {
+  const isBusy = cameraStarting || cameraActive;
+  document.getElementById("cameraRoom").disabled = isBusy;
+  document.getElementById("btnStartCamera").disabled = isBusy;
+  document.getElementById("btnStopCamera").disabled = !isBusy;
+  document.getElementById("occupancyVideo").classList.toggle("live", Boolean(cameraStream));
+}
+
+const scriptPromises = new Map();
+
+function loadScriptOnce(key, src, globalName) {
+  if (window[globalName]) return Promise.resolve();
+  if (scriptPromises.has(key)) return scriptPromises.get(key);
+  const promise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = src;
+    script.async = true;
+    script.onload = () => window[globalName] ? resolve() : reject(new Error(`${globalName} did not initialize`));
+    script.onerror = () => {
+      scriptPromises.delete(key);
+      script.remove();
+      reject(new Error(`Could not load ${globalName} from its CDN`));
+    };
+    document.head.appendChild(script);
+  });
+  scriptPromises.set(key, promise);
+  return promise;
+}
+
+async function loadPersonDetectionModel() {
+  if (!detectionModelPromise) {
+    detectionModelPromise = (async () => {
+      await loadScriptOnce("tensorflow", "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js", "tf");
+      await loadScriptOnce("coco-ssd", "https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js", "cocoSsd");
+      await window.tf.ready();
+      return window.cocoSsd.load({ base: "mobilenet_v2" });
+    })().catch(error => {
+      detectionModelPromise = null;
+      throw error;
+    });
   }
+  return detectionModelPromise;
+}
+
+function stopCameraMonitoring() {
+  cameraSession += 1;
+  cameraStarting = false;
+  cameraActive = false;
+  if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
+  cameraStream = null;
+  const video = document.getElementById("occupancyVideo");
+  video.pause();
+  video.srcObject = null;
+  setCameraStatus("Camera stopped");
+  renderCameraState();
+}
+
+async function startCameraMonitoring() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    toast("Camera access requires a supported browser and HTTPS or localhost.");
+    return;
+  }
+  const roomId = document.getElementById("cameraRoom").value;
+  if (!roomById(roomId)) {
+    toast("Add or select a room before starting camera monitoring.");
+    return;
+  }
+  stopCameraMonitoring();
+  const session = ++cameraSession;
+  cameraStarting = true;
+  setCameraStatus("Requesting camera permission…");
+  renderCameraState();
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+    if (session !== cameraSession) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    cameraStream = stream;
+    const video = document.getElementById("occupancyVideo");
+    video.srcObject = stream;
+    await video.play();
+    renderCameraState();
+    setCameraStatus("Loading person detection model…");
+    const model = await loadPersonDetectionModel();
+    if (session !== cameraSession) return;
+    cameraStarting = false;
+    cameraActive = true;
+    setCameraStatus("Live · detecting people", true);
+    renderCameraState();
+
+    let candidateCount = null;
+    let stableFrames = 0;
+    while (session === cameraSession) {
+      const predictions = await model.detect(video);
+      if (session !== cameraSession) break;
+      const detectedCount = predictions.filter(item => item.class === "person" && item.score >= 0.55).length;
+      if (detectedCount === candidateCount) {
+        stableFrames += 1;
+      } else {
+        candidateCount = detectedCount;
+        stableFrames = 1;
+      }
+      if (stableFrames >= 3) setOccupantCount(roomId, detectedCount, "Camera (live)");
+      await new Promise(resolve => setTimeout(resolve, 600));
+    }
+  } catch (error) {
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    if (session === cameraSession) {
+      cameraStream = null;
+      cameraStarting = false;
+      cameraActive = false;
+      const video = document.getElementById("occupancyVideo");
+      video.srcObject = null;
+      setCameraStatus("Camera stopped");
+      renderCameraState();
+      const detail = error.name === "NotAllowedError"
+        ? "Camera permission was denied."
+        : error.name === "NotFoundError"
+          ? "No camera was found."
+          : `Camera monitoring failed: ${error.message}`;
+      toast(detail);
+    }
+  }
+}
+
+function toggleAutomaticOccupancySimulation() {
+  if (occupancySimulationTimer) {
+    clearInterval(occupancySimulationTimer);
+    occupancySimulationTimer = null;
+    simulationRoomId = null;
+    document.getElementById("btnAutoOcc").textContent = "Start Automatic Simulation";
+    toast("Automatic occupancy simulation stopped.");
+    return;
+  }
+  simulationRoomId = document.getElementById("autoOccRoom").value;
+  if (!roomById(simulationRoomId)) return toast("Select a room to simulate.");
+  document.getElementById("btnAutoOcc").textContent = "Stop Automatic Simulation";
+  occupancySimulationTimer = setInterval(() => {
+    const room = roomById(simulationRoomId);
+    if (!room) return toggleAutomaticOccupancySimulation();
+    const entering = room.occupantCount === 0 || Math.random() > 0.45;
+    setOccupantCount(room.id, Math.max(0, room.occupantCount + (entering ? 1 : -1)), "Auto-simulated");
+  }, 3000);
+  toast("Automatic occupancy simulation started.");
 }
 
 function advanceSimulation() {
@@ -462,7 +639,10 @@ function advanceSimulation() {
   });
   if (Math.random() > .7) {
     const room = state.rooms[Math.floor(Math.random()*state.rooms.length)];
-    if (room) room.occupancy = Math.random() > .55 ? "occupied" : "unoccupied";
+    if (room) {
+      const entering = room.occupantCount === 0 || Math.random() > .55;
+      setOccupantCount(room.id, Math.max(0, room.occupantCount + (entering ? 1 : -1)), "Auto-simulated");
+    }
   }
   checkWastage();
   saveState();
@@ -472,12 +652,12 @@ function advanceSimulation() {
 
 function loadDemoData() {
   state.rooms = [
-    {id:uid(),name:"Lab 201",type:"Laboratory",acAvailable:true,temperature:28.4,occupancy:"unoccupied",power:1.8,hours:8,acOn:true,vacantSince:state.simulatedTime},
-    {id:uid(),name:"Classroom A",type:"Classroom",acAvailable:true,temperature:26.1,occupancy:"occupied",power:1.5,hours:7,acOn:true,vacantSince:null},
-    {id:uid(),name:"Library",type:"Library",acAvailable:true,temperature:24.8,occupancy:"occupied",power:2.2,hours:10,acOn:true,vacantSince:null},
-    {id:uid(),name:"Staff Room",type:"Office",acAvailable:true,temperature:29.2,occupancy:"unoccupied",power:1.2,hours:6,acOn:false,vacantSince:null},
-    {id:uid(),name:"Server Corner",type:"Laboratory",acAvailable:false,temperature:31.0,occupancy:"occupied",power:0,hours:0,acOn:false,vacantSince:null},
-    {id:uid(),name:"Conference Hall",type:"Conference Room",acAvailable:true,temperature:27.5,occupancy:"unoccupied",power:3,hours:5,acOn:true,vacantSince:state.simulatedTime}
+    {id:uid(),name:"Lab 201",type:"Laboratory",acAvailable:true,temperature:28.4,occupancy:"unoccupied",occupantCount:0,power:1.8,hours:8,acOn:true,vacantSince:state.simulatedTime},
+    {id:uid(),name:"Classroom A",type:"Classroom",acAvailable:true,temperature:26.1,occupancy:"occupied",occupantCount:24,power:1.5,hours:7,acOn:true,vacantSince:null},
+    {id:uid(),name:"Library",type:"Library",acAvailable:true,temperature:24.8,occupancy:"occupied",occupantCount:8,power:2.2,hours:10,acOn:true,vacantSince:null},
+    {id:uid(),name:"Staff Room",type:"Office",acAvailable:true,temperature:29.2,occupancy:"unoccupied",occupantCount:0,power:1.2,hours:6,acOn:false,vacantSince:null},
+    {id:uid(),name:"Server Corner",type:"Laboratory",acAvailable:false,temperature:31.0,occupancy:"occupied",occupantCount:1,power:0,hours:0,acOn:false,vacantSince:null},
+    {id:uid(),name:"Conference Hall",type:"Conference Room",acAvailable:true,temperature:27.5,occupancy:"unoccupied",occupantCount:0,power:3,hours:5,acOn:true,vacantSince:state.simulatedTime}
   ];
   state.temperatureHistory = state.rooms.slice(0,4).map((room,index)=>({roomId:room.id,roomName:room.name,value:room.temperature,source:index%2?"User-entered":"Simulated",time:state.simulatedTime}));
   state.occupancyHistory = [];
@@ -493,6 +673,12 @@ function loadDemoData() {
 
 function resetData() {
   if (!confirm("Reset all EcoVision data in this browser?")) return;
+  stopCameraMonitoring();
+  if (occupancySimulationTimer) {
+    clearInterval(occupancySimulationTimer);
+    occupancySimulationTimer = null;
+    document.getElementById("btnAutoOcc").textContent = "Start Automatic Simulation";
+  }
   state = defaultState();
   localStorage.removeItem(STORAGE_KEY);
   saveState();
@@ -511,6 +697,9 @@ function setupEvents() {
   document.getElementById("btnClearTemp").addEventListener("click",()=>{state.temperatureHistory=[];saveState();renderAll();toast("Temperature history cleared.");});
   document.getElementById("btnSetOcc").addEventListener("click",()=>setOccupancy(document.getElementById("occRoom").value,document.getElementById("occStatus").value,"User-entered"));
   document.getElementById("btnSimOcc").addEventListener("click",simulateOccupancy);
+  document.getElementById("btnAutoOcc").addEventListener("click",toggleAutomaticOccupancySimulation);
+  document.getElementById("btnStartCamera").addEventListener("click",startCameraMonitoring);
+  document.getElementById("btnStopCamera").addEventListener("click",stopCameraMonitoring);
   document.getElementById("btnSaveVacancy").addEventListener("click",()=>{const value=Number(document.getElementById("vacancyMin").value);if(value<1||value>240)return toast("Enter 1–240 minutes.");state.vacancyMinutes=value;saveState();checkWastage();renderAll();toast("Vacancy threshold saved.");});
   document.getElementById("btnCalc").addEventListener("click",calculateEnergy);
   document.getElementById("btnUseRoom").addEventListener("click",()=>loadCalcRoom(true));
@@ -548,3 +737,5 @@ document.addEventListener("DOMContentLoaded",()=>{
   setupEvents();
   renderAll();
 });
+
+window.addEventListener("beforeunload", stopCameraMonitoring);

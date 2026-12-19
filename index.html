@@ -20,7 +20,7 @@
   <button class="nav-btn" data-view="energy">⚡ Energy &amp; Carbon</button>
   <button class="nav-btn" data-view="analytics">📈 Analytics</button>
   <button class="nav-btn" data-view="settings">⚙️ Settings</button>
-  <div class="sidebar-foot">Team EcoVelle<br>Dheetshanyia · Melvin Reyon<br>Prathibha · Arul Jebasin<br><span class="sim-badge">100% software simulation</span></div>
+  <div class="sidebar-foot">Team EcoVelle<br>Dheetshanyia · Melvin Reyon<br>Prathibha · Arul Jebasin<br><span class="sim-badge">Simulation + optional camera</span></div>
 </aside>
 
 <div class="main">
@@ -36,7 +36,7 @@
   </header>
 
   <section class="content active" id="view-dashboard">
-    <div class="disclaimer">All readings in this platform are software-simulated or user-entered. No physical sensors, IoT devices or real AC control are used.</div>
+    <div class="disclaimer">Readings are simulated, user-entered, or counted from an optional local camera. No video is recorded or sent to a server. This app does not control real AC units.</div>
     <div class="grid grid-4" id="dashStats"></div>
     <div class="grid grid-2 section-gap">
       <div class="card"><h3>Room Status Overview</h3><div class="chart-box"><canvas id="chartStatus"></canvas></div></div>
@@ -63,10 +63,28 @@
   </section>
 
   <section class="content" id="view-occupancy">
-    <div class="sec-title">Virtual Occupancy Monitoring</div><div class="sec-sub">Mark rooms occupied or unoccupied, or simulate people entering and leaving. The vacancy timer prevents immediate alerts.</div>
+    <div class="sec-title">Occupancy Monitoring &amp; People Count</div><div class="sec-sub">Track live people counts per room using the optional camera monitor or run an automatic simulation. Manual controls remain available.</div>
+    <div class="grid grid-4 occupancy-counts" id="occupancyCounts"></div>
+    <div class="grid grid-2 section-gap">
+      <div class="card">
+        <h3>Camera-Based Detection <span class="tag tag-user">Local processing</span></h3>
+        <div class="form-grid">
+          <label class="f">Room to monitor<select id="cameraRoom"></select></label>
+        </div>
+        <div class="row"><button class="btn" id="btnStartCamera">Start Camera Monitoring</button><button class="btn btn-ghost" id="btnStopCamera" disabled>Stop</button><span class="camera-status" id="cameraStatus" role="status">Camera stopped</span></div>
+        <video id="occupancyVideo" class="occupancy-video" autoplay muted playsinline></video>
+        <p class="hint">Camera permission is requested only when started. Person detection runs in this browser; video frames are not saved or uploaded. Detection libraries and model files are downloaded when monitoring starts. For best results, keep a fixed camera view of the room. Occlusion, lighting, and camera angle can affect counts. Requires HTTPS or localhost.</p>
+      </div>
+      <div class="card">
+        <h3>Automatic Occupancy Simulation <span class="tag tag-sim">Simulated</span></h3>
+        <div class="form-grid"><label class="f">Room<select id="autoOccRoom"></select></label></div>
+        <div class="row"><button class="btn" id="btnAutoOcc">Start Automatic Simulation</button></div>
+        <p class="hint">Generates simulated entry and exit events periodically and updates the people count without manual input.</p>
+      </div>
+    </div>
     <div class="grid grid-2">
-      <div class="card"><h3>Set Occupancy <span class="tag tag-user">User-entered</span></h3><div class="form-grid"><label class="f">Room<select id="occRoom"></select></label><label class="f">Status<select id="occStatus"><option value="occupied">Occupied</option><option value="unoccupied">Unoccupied</option></select></label></div><button class="btn" id="btnSetOcc">Update Occupancy</button></div>
-      <div class="card"><h3>Simulate People Movement <span class="tag tag-sim">Simulated</span></h3><div class="form-grid"><label class="f">Room<select id="simOccRoom"></select></label><label class="f">Event<select id="simOccEvent"><option value="enter">Person enters</option><option value="leave">Person leaves</option><option value="random">Random activity (5 min)</option></select></label></div><button class="btn" id="btnSimOcc">Simulate Event</button></div>
+      <div class="card"><h3>Set Occupancy <span class="tag tag-user">User-entered</span></h3><div class="form-grid"><label class="f">Room<select id="occRoom"></select></label><label class="f">Status<select id="occStatus"><option value="occupied">Occupied (set count to 1)</option><option value="unoccupied">Unoccupied (set count to 0)</option></select></label></div><button class="btn" id="btnSetOcc">Update Occupancy</button></div>
+      <div class="card"><h3>Simulate People Movement <span class="tag tag-sim">Simulated</span></h3><div class="form-grid"><label class="f">Room<select id="simOccRoom"></select></label><label class="f">Event<select id="simOccEvent"><option value="enter">Person enters (+1)</option><option value="leave">Person leaves (-1)</option><option value="random">Random movement</option></select></label></div><button class="btn" id="btnSimOcc">Simulate Event</button></div>
     </div>
     <div class="grid grid-2 section-gap">
       <div class="card"><h3>Vacancy Timer Settings</h3><div class="form-grid"><label class="f">Vacancy threshold (minutes)<input type="number" id="vacancyMin" min="1" max="240" value="15"></label></div><button class="btn btn-ghost" id="btnSaveVacancy">Save Threshold</button><p class="hint">Alerts only fire after a room has remained unoccupied for longer than this threshold while its AC is ON.</p></div>
@@ -115,7 +133,7 @@
       <div class="card"><h3>Simulation Clock</h3><div class="form-grid"><label class="f">Simulated time step (minutes per tick)<input type="number" id="tickMin" min="1" max="60" value="5"></label></div><div class="row"><button class="btn" id="btnTick">Advance Simulation by 1 Tick</button><button class="btn btn-ghost" id="btnAutoSim">Start Auto-Simulation</button></div><p class="hint">Auto-simulation advances the clock every 3 seconds and applies scenario-based changes, occupancy events and wastage checks.</p></div>
       <div class="card"><h3>Data Management</h3><p class="hint data-hint">All data is stored in this browser's LocalStorage.</p><div class="row"><button class="btn btn-ghost" id="btnLoadDemo">Load Demo Data</button><button class="btn btn-danger" id="btnReset">Reset All Data</button></div></div>
     </div>
-    <div class="card section-gap"><h3>About This Project</h3><p class="hint about"><b>EcoVision</b> by team <b>EcoVelle</b> · SDG 13 – Climate Action<br>Dheetshanyia (Cybersecurity), Melvin Reyon (VLSI), Prathibha (CSE), Arul Jebasin (CSE)<br><br>This is a 100% software-based simulation. It does not use physical sensors, ESP32 or IoT hardware, and it does not control real air conditioners.</p></div>
+    <div class="card section-gap"><h3>About This Project</h3><p class="hint about"><b>EcoVision</b> by team <b>EcoVelle</b> · SDG 13 – Climate Action<br>Dheetshanyia (Cybersecurity), Melvin Reyon (VLSI), Prathibha (CSE), Arul Jebasin (CSE)<br><br>Occupancy can be simulated or detected locally from a camera after permission is granted. Video frames are not stored or uploaded; detection libraries and model assets are downloaded when camera monitoring starts. The platform does not use IoT hardware or control real air conditioners.</p></div>
   </section>
 </div>
 
